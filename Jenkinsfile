@@ -2,25 +2,21 @@ pipeline {
     agent any
 
     environment {
-        IMAGE_NAME = "dk/nodejs-app"
-        IMAGE_TAG = "${BUILD_NUMBER}"
+        DOCKER_REPO = "dk/nodejs-app"
+        IMAGE_TAG  = "${BUILD_NUMBER}"
+        FULL_IMAGE = "${DOCKER_REPO}:${IMAGE_TAG}"
     }
 
     stages {
 
         stage('Checkout') {
             steps {
-                checkout scm
+                git branch: 'main',
+                    url: 'https://github.com/Archanakailasan04/nodejs-app.git'
             }
         }
 
         stage('Install & Test') {
-            agent {
-                docker {
-                    image 'node:20'
-                    args '-u root'
-                }
-            }
             steps {
                 sh 'npm install'
                 sh 'npm test'
@@ -29,20 +25,23 @@ pipeline {
 
         stage('Build Docker Image') {
             steps {
-                sh "docker build -t $IMAGE_NAME:$IMAGE_TAG ."
+                sh "docker build -t ${FULL_IMAGE} ."
             }
         }
 
-        stage('Push Docker Image') {
+        stage('Docker Login Test') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
                     sh '''
+                        set -x
                         echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
-                        docker push $IMAGE_NAME:$IMAGE_TAG
+                        docker logout
                     '''
                 }
             }
@@ -51,8 +50,10 @@ pipeline {
 
     post {
         success {
-            echo "Docker image pushed: $IMAGE_NAME:$IMAGE_TAG"
+            echo "✅ DockerHub login test successful"
+        }
+        failure {
+            echo "❌ DockerHub login test failed"
         }
     }
 }
-
